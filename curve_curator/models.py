@@ -92,6 +92,7 @@ class _Model:
         """
         self.fitted_params = {}
         self.params_error = {}
+        self.params_cov = None
         self.noise = np.nan
         self.likelihood = np.nan
 
@@ -106,6 +107,13 @@ class _Model:
 
     def get_params_error(self):
         return self.params_error
+
+    def get_params_cov(self):
+        """
+        Returns the parameter covariance matrix of the last error calculation as numpy array (rows and columns in the order
+        of `params`), or None if no covariance was calculated.
+        """
+        return getattr(self, 'params_cov', None)
 
     def get_all_parameters(self, values=None):
         """
@@ -1162,7 +1170,7 @@ class LogisticModel(_Model):
 
         Returns
         -------
-        Standard error for each parameter.
+        Standard error for each parameter. The full covariance matrix is stored in `params_cov` (see `get_params_cov`).
         """
         x = np.asarray(x, dtype=np.float64)
         parameters = self.get_all_parameters()
@@ -1181,6 +1189,7 @@ class LogisticModel(_Model):
         cov = f_cov * sse
         # square root of the diagonal elements yields estimate of the standard deviation of the fit parameters
         err = np.sqrt(np.diag(cov))
+        self.params_cov = cov
         self.set_params_error(err)
         return err
 
