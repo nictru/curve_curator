@@ -1,3 +1,6 @@
+Unreleased
+- Output the off-diagonal parameter covariances of every logistic fit (`Curve Cov pEC50 Slope`, ..., `Curve Cov Front Back`)
+
 v0.7.0
 - Relax Poetry dependency version ranges and add Python 3.14 support
 

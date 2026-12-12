@@ -203,6 +203,12 @@ def build_interpolation_points(x, exclude_low_n=0, exclude_top_n=0, interpolatio
             raise ValueError('Wrong interpolation size triggered while-loop escape.')
 
 
+# Off-diagonal covariances of the logistic parameters (order: pEC50, Slope, Front, Back) and their (row, column) indices.
+COV_COLUMNS = ['Curve Cov pEC50 Slope', 'Curve Cov pEC50 Front', 'Curve Cov pEC50 Back',
+               'Curve Cov Slope Front', 'Curve Cov Slope Back', 'Curve Cov Front Back']
+COV_INDICES = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+
+
 def fit_model(y_data, x_data, M0, M1, fit_params, f_statistic_params):
     """
     Fits the model M0 and M1 to the given x and y data. Particular execution is adjusted via the fit and f_statistic parameter dictionaries.
@@ -241,7 +247,7 @@ def fit_model(y_data, x_data, M0, M1, fit_params, f_statistic_params):
 
     Returns
     -------
-    *p_opt, fold_change, r2, M1.noise, *p_err, intercept, M0_noise, rmse, M1_likelihood, M0_likelihood, f_statistic, p_values
+    *p_opt, fold_change, r2, M1.noise, *p_err, intercept, M0_noise, rmse, M1_likelihood, M0_likelihood, f_statistic, p_values, *off-diagonal parameter covariances (COV_COLUMNS)
     """
     # Makes sure there is no carryover in the for-loop
     M1.reset()
@@ -267,7 +273,7 @@ def fit_model(y_data, x_data, M0, M1, fit_params, f_statistic_params):
 
     # ignore curve if there are to little number of data points and don't fit
     if n <= 4:
-        return 20 * (np.nan,)
+        return 26 * (np.nan,)
 
     # Interpolation helper points if wanted by the user. These are only applied during the fitting. Evaluation is purely based on the data.
     # If replicated doses exist, they must be aggregated before the linear interpolation is done to prevent arbitrary steps in the function.
@@ -353,7 +359,16 @@ def fit_model(y_data, x_data, M0, M1, fit_params, f_statistic_params):
     p_opt = M1.get_all_parameters().values()
     p_err = M1.get_params_error().values()
 
-    return (*p_opt, fold_change, auc, rmse, r2, M1.noise, *p_err, m0_intercept, M0.noise, m0_rmse, M1.likelihood, M0.likelihood, f_statistic, p_values)
+    # Off-diagonal parameter covariances (pec50-slope, pec50-front, pec50-back, slope-front, slope-back, front-back).
+    # They are NaN whenever the parameter errors are, i.e. whenever there is no valid covariance.
+    p_cov = M1.get_params_cov()
+    if p_cov is not None and np.isfinite(list(p_err)).all():
+        cov_offdiag = tuple(p_cov[i, j] for i, j in COV_INDICES)
+    else:
+        cov_offdiag = len(COV_INDICES) * (np.nan,)
+
+    return (*p_opt, fold_change, auc, rmse, r2, M1.noise, *p_err, m0_intercept, M0.noise, m0_rmse, M1.likelihood, M0.likelihood, f_statistic, p_values,
+            *cov_offdiag)
 
 
 def add_logistic_model(df, ratio_cols, x_data, f_statistic_params, fit_params):
@@ -418,7 +433,8 @@ def add_logistic_model(df, ratio_cols, x_data, f_statistic_params, fit_params):
     # Typecast - apply output to DataFrame with the following column names
     fit_cols = ['pEC50', 'Curve Slope', 'Curve Front', 'Curve Back', 'Curve Fold Change', 'Curve AUC', 'Curve RMSE', 'Curve R2', 'Curve Noise',
                 'pEC50 Error', 'Curve Slope Error', 'Curve Front Error', 'Curve Back Error',
-                'Null Model', 'Null Noise', 'Null RMSE', 'Curve Likelihood', 'Curve Null Likelihood', 'Curve F_Value', 'Curve P_Value']
+                'Null Model', 'Null Noise', 'Null RMSE', 'Curve Likelihood', 'Curve Null Likelihood', 'Curve F_Value', 'Curve P_Value',
+                *COV_COLUMNS]
     df[fit_cols] = pd.DataFrame(data=fits.tolist(), columns=fit_cols, index=df.index)
     df['Curve Log P_Value'] = -np.log10(df['Curve P_Value'])
 
